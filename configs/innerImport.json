@@ -1,0 +1,6 @@
+{
+  "custom_imports": {
+        "imports": ["hooks.signalHandlerHook"],
+        "allow_failed_imports": false
+    }
+}

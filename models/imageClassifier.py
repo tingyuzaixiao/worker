@@ -1,0 +1,33 @@
+from mmengine import MODELS
+from mmengine.model import BaseModel
+from torch import nn
+import torch.nn.functional as F
+
+
+class ImageClassifier(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.model = nn.Sequential(
+            nn.Conv2d(1, 8, kernel_size=3),
+            nn.ReLU(),
+            nn.Conv2d(8, 16, kernel_size=3),
+            nn.ReLU(),
+            nn.Flatten(),
+            nn.Linear(16 * 24 * 24, 10),
+        )
+
+    def forward(self, x):
+        return self.model(x)
+
+@MODELS.register_module()
+class MyImageClassifier(BaseModel):
+    def __init__(self):
+        super().__init__()
+        self.image_classifier = ImageClassifier()
+
+    def forward(self, imgs, labels, mode):
+        x = self.image_classifier(imgs)
+        if mode == 'loss':
+            return {'loss': F.cross_entropy(x, labels)}
+        elif mode == 'predict':
+            return x, labels
