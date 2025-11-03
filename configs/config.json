@@ -28,7 +28,7 @@
     ],
     "custom_imports": {
         "imports": [
-          "models.imageClassifier",
+          "models.imageClassifierTest.imageClassifier",
           "metrics.accuracy",
           "metrics.precision"],
         "allow_failed_imports": false
