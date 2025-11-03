@@ -18,6 +18,7 @@ class SignalHandlerHook(Hook):
 
     def _signal_handler(self, signum, frame):
         if signum == signal.SIGTERM:
+            print("收到停止信号，正在保存检查点并停止训练")
             self.should_stop = True
         else:
             print("收到强制停止信号，立刻停止训练")
@@ -29,5 +30,6 @@ class SignalHandlerHook(Hook):
                          data_batch: DATA_BATCH = None,
                          outputs: Optional[dict] = None) -> None:
         if self.should_stop:
-            runner.train_loop.stop_training = True
-            runner.logger.info("收到停止信号，正在保存检查点并停止训练...")
+            if not runner.train_loop.stop_training:
+                runner.train_loop.stop_training = True
+                runner.logger.info("收到停止信号，正在保存检查点并停止训练...")
