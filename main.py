@@ -4,8 +4,7 @@ import ast
 from mmengine import Config
 from mmengine.runner import Runner
 
-from datasets import datasetFactory
-from datasets.fashionMNIST import train_dataloader, val_dataloader
+from datasets.datasetFactory import DatasetFactory
 
 
 def add_signal_handle_hook(cfg: Config, inner_config: Config):
@@ -52,20 +51,22 @@ if __name__ == '__main__':
     cfg.work_dir = args.work_dir
 
     inner_config = Config.fromfile('configs/innerConfig.py')
-
-    datasetFactory.create_dataset(args, cfg)
     fill_vis_backends(args, cfg, inner_config)
 
     Config.fromfile('configs/innerImport.json')
     add_signal_handle_hook(cfg, inner_config)
 
+    datasetFactory = DatasetFactory(args, cfg)
+    dataset_class = datasetFactory.load_class_from_module(
+        cfg.dataset["module_name"], cfg.dataset["class_name"])
+
     runner = Runner(
         model=cfg.model,
         work_dir=cfg.work_dir,
-        train_dataloader=train_dataloader,
+        train_dataloader=dataset_class.train_dataloader,
         optim_wrapper=cfg.optim_wrapper,
         train_cfg=cfg.train_cfg,
-        val_dataloader=val_dataloader,
+        val_dataloader=dataset_class.val_dataloader,
         val_cfg=cfg.val_cfg,
         val_evaluator=cfg.val_evaluator,
         default_hooks=cfg.default_hooks,

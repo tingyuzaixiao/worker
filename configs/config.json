@@ -39,5 +39,9 @@
         "save_best": "auto"
       }
     },
-   "tracking_uri": "http://127.0.0.1:5000/"
+   "tracking_uri": "http://127.0.0.1:5000/",
+   "dataset": {
+     "module_name": "datasets.fashionMNISTTest.fashionMNIST",
+     "class_name": "FashionMNIST"
+   }
 }
