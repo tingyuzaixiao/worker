@@ -1,3 +1,5 @@
+from typing import Optional, Union
+
 from mmengine import MODELS
 from mmengine.model import BaseModel
 from torch import nn
@@ -21,8 +23,10 @@ class ImageClassifier(nn.Module):
 
 @MODELS.register_module()
 class MyImageClassifier(BaseModel):
-    def __init__(self):
-        super().__init__()
+    def __init__(self,
+                 data_preprocessor: Optional[Union[dict, nn.Module]] = None,
+                 init_cfg: Optional[dict] = None):
+        super().__init__(data_preprocessor=data_preprocessor, init_cfg=init_cfg)
         self.image_classifier = ImageClassifier()
 
     def forward(self, imgs, labels, mode):

@@ -1,0 +1,35 @@
+{
+    "model": {
+        "type": "MyImageClassifier"
+    },
+    "optim_wrapper": {
+        "optimizer": {
+            "type": "SGD",
+            "lr": 0.001,
+            "momentum": 0.9
+        }
+    },
+    "train_cfg": {
+        "by_epoch": true,
+        "max_epochs": 2
+    },
+    "val_cfg": {},
+    "val_evaluator": [
+      {
+        "type": "Accuracy",
+        "task": "multiclass",
+        "num_classes": 10,
+        "average": "macro",
+      },
+      {
+        "type": "Precision",
+        "task": "multiclass",
+        "num_classes": 10,
+        "average": "macro",
+      }
+    ],
+   "tracking_uri": "http://127.0.0.1:5000/",
+   "dataset": {
+     "type": "FashionMNIST"
+   }
+}

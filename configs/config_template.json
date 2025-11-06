@@ -1,0 +1,101 @@
+{
+    "model": {
+        "type": "{模型类名(不包含模块名)，如：MyImageClassifier}",
+        "init_cfg": {
+          "type": "Pretrained",
+          "checkpoint": "{init_cfg不是必须。若存在，则初始化权重路径，不可为空}",
+          "prefix": "{需要初始化权重的模块的前缀，可以为空}",
+          "map_location": "cpu"
+        },
+        "data_preprocessor": {}
+    },
+    "optim_wrapper": {
+        "type": "{默认是OptimWrapper：标准训练。若用户想混合精度训练，填写：AmpOptimWrapper}",
+        "optimizer": {
+            "type": "SGD",
+            "lr": 0.001,
+            "momentum": 0.9,
+            "weight_decay": 0
+        },
+        "accumulative_counts": 1,
+        "clip_grad": {
+          "type": "{clip_grad不是必须。默认是norm，若clip_grad存在，则下面的max_norm和norm_type必须填}",
+          "max_norm": "{float类型}",
+          "norm_type": "{float类型}"
+        },
+        "paramwise_cfg": {
+          "norm_decay_mult": 0
+        }
+    },
+    "param_scheduler": [
+      {
+        "type": "{param_scheduler不是必须。作用：在训练过程中调节学习率或者动量}",
+        "start_factor": 0.01,
+        "by_epoch": false,
+        "begin": 1,
+        "end": 100
+      },
+      {
+        "type": "LinearLR",
+        "start_factor": -1,
+        "by_epoch": false,
+        "begin": -1,
+        "end": -1
+      },
+      {
+        "type": "CosineAnnealingLR",
+        "by_epoch": true,
+        "T_max": -1,
+        "convert_to_iter_based": true,
+        "begin": -1,
+        "end": -1
+      },
+      {
+        "type": "MultiStepLR",
+        "by_epoch": true,
+        "milestones": [],
+        "gamma": 0,
+        "begin": -1,
+        "end": -1
+      }
+    ],
+    "train_cfg": {
+        "by_epoch": true,
+        "max_epochs": 2,
+        "val_begin": 1,
+        "val_interval": 1
+    },
+    "val_cfg": {},
+    "val_evaluator": [
+      {
+        "type": "{指标类名(不包含模块名)，如：Accuracy}",
+        "task": "multiclass",
+        "num_classes": 10,
+        "average": "macro",
+        "top_k": 1
+      },
+      {
+        "type": "Precision",
+        "task": "multiclass",
+        "num_classes": 10,
+        "average": "macro",
+        "top_k": 1
+      }
+    ],
+    "dataset": {
+     "type": "{数据集类名(不包含模块名)，如：FashionMNIST}"
+    },
+    "default_hooks": {
+      "checkpoint": {
+        "type": "CheckpointHook",
+        "interval": 1,
+        "save_best": "auto",
+        "max_keep_ckpts": 10
+      },
+      "logger": {
+        "type": "LoggerHook",
+        "interval": 10
+      }
+    },
+   "tracking_uri": "http://127.0.0.1:5000/"
+}

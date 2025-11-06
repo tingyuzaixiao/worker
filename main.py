@@ -5,6 +5,7 @@ from mmengine import Config
 from mmengine.runner import Runner
 
 from datasets.datasetFactory import DatasetFactory
+from tools.configHelper import ConfigHelper
 
 
 def add_signal_handle_hook(cfg: Config, inner_config: Config):
@@ -46,6 +47,8 @@ def parse_arguments():
 if __name__ == '__main__':
     args = parse_arguments()
     print(args)
+    args.config_file = ConfigHelper.check_and_repair(args.config_file)
+    print(f"new config file: {args.config_file}")
 
     cfg = Config.fromfile(args.config_file)
     cfg.work_dir = args.work_dir
@@ -58,7 +61,7 @@ if __name__ == '__main__':
 
     datasetFactory = DatasetFactory(args, cfg)
     dataset_class = datasetFactory.load_class_from_module(
-        cfg.dataset["module_name"], cfg.dataset["class_name"])
+        cfg.dataset["module_name"], cfg.dataset["type"])
 
     runner = Runner(
         model=cfg.model,

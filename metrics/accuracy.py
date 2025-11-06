@@ -1,19 +1,36 @@
+from typing import Optional, Literal, Any
+
+import torchmetrics
 from mmengine import METRICS
-from mmengine.evaluator import BaseMetric
+
+from metrics.BaseMetricWrapper import BaseMetricWrapper
+
 
 @METRICS.register_module()
-class Accuracy(BaseMetric):
+class Accuracy(BaseMetricWrapper):
+    METRIC_NAME = "accuracy"
+
+    def __init__(self, task: Literal["binary", "multiclass", "multilabel"],
+                 num_classes: Optional[int] = None,
+                 average: Optional[Literal["micro", "macro", "weighted", "none"]] = "micro",
+                 top_k: Optional[int] = 1,
+                 **kwargs: Any):
+        super().__init__()
+        self.tm_accuracy = torchmetrics.Accuracy(task=task,
+                                                  num_classes=num_classes,
+                                                  average=average,
+                                                  top_k=top_k,
+                                                  **kwargs)
+
+    @staticmethod
+    def metric_name():
+        return Accuracy.METRIC_NAME
+
     def process(self, data_batch, data_samples):
-        score, gt = data_samples
-        # save the middle result of a batch to `self.results`
-        self.results.append({
-            'batch_size': len(gt),
-            'correct': (score.argmax(dim=1) == gt).sum().cpu(),
-        })
+        preds, labels = data_samples
+        self.tm_accuracy.update(preds, labels)
 
     def compute_metrics(self, results):
-        total_correct = sum(item['correct'] for item in results)
-        total_size = sum(item['batch_size'] for item in results)
-        # return the dict containing the eval results
-        # the key is the name of the metric name
-        return dict(accuracy=100 * total_correct / total_size)
+        accuracy = self.tm_accuracy.compute()
+        self.tm_accuracy.reset()
+        return {Accuracy.METRIC_NAME: accuracy.item()}

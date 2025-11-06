@@ -15,13 +15,10 @@ class DatasetFactory:
         try:
             module = importlib.import_module(dataset_module_name)
         except ModuleNotFoundError:
-            print(f"错误：找不到模块 '{dataset_module_name}'")
-            raise SystemExit(1)
+            raise SystemExit(f"错误：找不到模块 '{dataset_module_name}'")
 
         try:
             dynamic_class = getattr(module, dataset_class_name)
         except AttributeError:
-            print(f"错误：在模块 '{dataset_module_name}' 中找不到类 '{dataset_class_name}'")
-            raise SystemExit(1)
-
+            raise SystemExit(f"错误：在模块 '{dataset_module_name}' 中找不到类 '{dataset_class_name}'")
         return dynamic_class(self._args, self._cfg)

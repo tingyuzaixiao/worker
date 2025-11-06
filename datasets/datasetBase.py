@@ -12,9 +12,9 @@ class DatasetBase(ABC):
     @property
     @abstractmethod
     def train_dataloader(self):
-        return None
+        pass
 
     @property
     @abstractmethod
     def val_dataloader(self):
-        return None
+        pass
