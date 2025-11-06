@@ -157,10 +157,13 @@ class ConfigHelper:
         if "optim_wrapper" not in cfg_dict:
             raise SystemExit(f"dict: 'optim_wrapper' not exist")
         if "type" not in cfg_dict["optim_wrapper"]:
-            cfg_dict["optim_wrapper"]["type"] = "AmpOptimWrapper"
+            cfg_dict["optim_wrapper"]["type"] = "OptimWrapper"
         else:
             if cfg_dict["optim_wrapper"]["type"] not in ConfigHelper.OPTIM_WRAPPER_CLASSES:
                 raise SystemExit(f"'type' of 'optim_wrapper' must be one of {ConfigHelper.OPTIM_WRAPPER_CLASSES}")
+            elif cfg_dict["optim_wrapper"]["type"] == "AmpOptimWrapper":
+                if not CheckUtils.amp_optim_wrapper_available():
+                    raise SystemExit(f"'AmpOptimWrapper' can only used in [gpu, npu, mlu]")
         if "accumulative_counts" not in cfg_dict["optim_wrapper"]:
             cfg_dict["optim_wrapper"]["accumulative_counts"] = 1
         if "clip_grad" in cfg_dict["optim_wrapper"]:
@@ -187,11 +190,56 @@ class ConfigHelper:
             del cfg_dict["param_scheduler"]
 
     @staticmethod
+    def process_cfg_default_hooks(cfg_dict: dict):
+        if "default_hooks" not in cfg_dict:
+            cfg_dict["default_hooks"] = {
+                "checkpoint": {
+                    "type": "CheckpointHook",
+                    "interval": 1,
+                    "save_best": "auto",
+                    "max_keep_ckpts": 10
+                },
+                "logger": {
+                    "type": "LoggerHook",
+                    "interval": 10
+                }
+            }
+
+    @staticmethod
+    def process_train_cfg(cfg_dict: dict):
+        if "train_cfg" not in cfg_dict:
+            raise SystemExit(f"dict: 'train_cfg' not exist")
+        if "by_epoch" not in cfg_dict["train_cfg"]:
+            cfg_dict["train_cfg"]["by_epoch"] = True
+        if cfg_dict["train_cfg"]["by_epoch"]:
+            if "max_epochs" not in cfg_dict["train_cfg"]:
+                raise SystemExit(f"int: 'max_epochs' not exist in 'train_cfg' when 'by_epoch' is True")
+        else:
+            if "max_iters" not in cfg_dict["train_cfg"]:
+                raise SystemExit(f"int: 'max_iters' not exist in 'train_cfg' when 'by_epoch' is False")
+
+    @staticmethod
+    def process_val_cfg(cfg_dict: dict):
+        if "val_cfg" not in cfg_dict:
+            cfg_dict["val_cfg"] = {}
+
+    @staticmethod
+    def process_others(cfg_dict: dict):
+        if "tracking_uri" not in cfg_dict:
+            raise SystemExit(f"'tracking_uri' not exist")
+        if "resume" not in cfg_dict:
+            cfg_dict["resume"] = False
+
+    @staticmethod
     def process_cfg(cur_dir: str, cfg_dict: dict):
         ConfigHelper.process_cfg_datasets(cur_dir, cfg_dict)
         ConfigHelper.process_cfg_imports(cur_dir, cfg_dict)
         ConfigHelper.process_cfg_optim(cfg_dict)
         ConfigHelper.process_cfg_scheduler(cfg_dict)
+        ConfigHelper.process_cfg_default_hooks(cfg_dict)
+        ConfigHelper.process_train_cfg(cfg_dict)
+        ConfigHelper.process_val_cfg(cfg_dict)
+        ConfigHelper.process_others(cfg_dict)
 
 if __name__ == '__main__':
     config_file = "configs/config_min.json"

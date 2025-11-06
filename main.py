@@ -75,7 +75,8 @@ if __name__ == '__main__':
         default_hooks=cfg.default_hooks,
         custom_hooks=cfg.custom_hooks,
         cfg=cfg,
-        visualizer=inner_config.visualizer
+        visualizer=inner_config.visualizer,
+        resume=True
     )
 
     runner.train()
