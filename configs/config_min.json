@@ -19,13 +19,13 @@
         "type": "Accuracy",
         "task": "multiclass",
         "num_classes": 10,
-        "average": "macro",
+        "average": "macro"
       },
       {
         "type": "Precision",
         "task": "multiclass",
         "num_classes": 10,
-        "average": "macro",
+        "average": "macro"
       }
     ],
    "tracking_uri": "http://127.0.0.1:5000/",

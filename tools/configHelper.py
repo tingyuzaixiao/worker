@@ -194,7 +194,7 @@ class ConfigHelper:
         ConfigHelper.process_cfg_scheduler(cfg_dict)
 
 if __name__ == '__main__':
-    config_file = "configs/config_test.json"
+    config_file = "configs/config_min.json"
     config_path = Path(config_file).absolute().as_posix()
     cfg = Config.fromfile(config_path)
 
