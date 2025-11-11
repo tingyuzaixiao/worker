@@ -2,14 +2,13 @@ from typing import Optional, Any, Sequence
 
 import torchmetrics
 from mmengine import METRICS
+from mmengine.evaluator import BaseMetric
 
 from typing_extensions import Literal
 
-from metrics.BaseMetricWrapper import BaseMetricWrapper
-
 
 @METRICS.register_module()
-class Precision(BaseMetricWrapper):
+class Precision(BaseMetric):
     METRIC_NAME = "precision"
 
     def __init__(self, task: Literal["binary", "multiclass", "multilabel"],
@@ -23,10 +22,6 @@ class Precision(BaseMetricWrapper):
                                                    average=average,
                                                    top_k=top_k,
                                                    **kwargs)
-
-    @staticmethod
-    def metric_name():
-        return Precision.METRIC_NAME
 
     def process(self, data_batch: Any, data_samples: Sequence[dict]):
         preds, labels  = data_samples

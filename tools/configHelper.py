@@ -1,6 +1,8 @@
+import ast
 import json
 import os
 from pathlib import Path
+from typing import Optional
 
 from mmengine import MODELS, METRICS, Config
 
@@ -10,9 +12,16 @@ from utils.pathUtils import PathUtils
 
 
 class ConfigHelper:
-    MODELS = "models"
-    DATASETS = "datasets"
-    METRICS = "metrics"
+    MODELS_MODULE = "models"
+    MODELS_REGISTER_NAME = "MODELS"
+    MODELS_REGISTER_METHOD = "register_module"
+
+    METRICS_MODULE = "metrics"
+    METRICS_REGISTER_NAME = "METRICS"
+    METRICS_REGISTER_METHOD = "register_module"
+
+    DATASETS_MODULE = "datasets"
+    DATASETS_BASE_CLASS_NAME = "DatasetBase"
 
     MODEL_REQUIRED_PARAM = "init_cfg"
 
@@ -21,21 +30,11 @@ class ConfigHelper:
 
     @staticmethod
     def is_model(cls_name: str, cls_obj) -> bool:
-        if not CheckUtils.check_init_param(cls_obj, ConfigHelper.MODEL_REQUIRED_PARAM):
-            raise SystemExit(f"'{ConfigHelper.MODEL_REQUIRED_PARAM}' must exist in '__init__' params of model class")
-        return MODELS.get(cls_name) is not None
-    @staticmethod
-    def is_dataset(cls_name: str, cls_obj) -> bool:
-        return issubclass(cls_obj, DatasetBase) and cls_obj != DatasetBase
-    @staticmethod
-    def is_metric(cls_name: str, cls_obj) -> bool:
-        return METRICS.get(cls_name) is not None
-
-    SCAN_DIRS = {
-        MODELS: is_model,
-        DATASETS: is_dataset,
-        METRICS: is_metric
-    }
+        if MODELS.get(cls_name) is not None:
+            if not CheckUtils.check_init_param(cls_obj, ConfigHelper.MODEL_REQUIRED_PARAM):
+                raise SystemExit(f"'{ConfigHelper.MODEL_REQUIRED_PARAM}' must exist in '__init__' params of model class: {cls_name}")
+            return True
+        return False
 
     @staticmethod
     def check_and_repair(config_file: str) -> str:
@@ -53,22 +52,20 @@ class ConfigHelper:
         return new_config_path
 
     @staticmethod
-    def process_model(imports: list[str], cur_dir: str, cfg_dict: dict):
+    def _process_model(imports: list[str], cur_dir: str, cfg_dict: dict):
         if "model" not in cfg_dict:
             raise SystemExit(f"dict: 'model' not exist")
         if "type" not in cfg_dict["model"]:
             raise SystemExit("'model' must config 'type'")
 
         model_name = cfg_dict["model"]["type"]
-        result = PathUtils.find_modules_for_classes([model_name], cur_dir,
-                                                    ConfigHelper.MODELS,
-                                                    ConfigHelper.SCAN_DIRS[ConfigHelper.MODELS])
-        if model_name not in result:
+        result = ConfigHelper.find_and_check_model_by_ast(cur_dir, ConfigHelper.MODELS_MODULE,
+                                                          ConfigHelper.MODELS_REGISTER_NAME,
+                                                          ConfigHelper.MODELS_REGISTER_METHOD,
+                                                          model_name)
+        if not result:
             raise SystemExit(f"can't find model: {model_name}")
-        model_module = result[model_name]
-        if not model_module:
-            raise SystemExit(f"can't find model: {model_name}")
-        imports.append(model_module)
+        imports.append(result)
 
         if "init_cfg" in cfg_dict["model"]:
             if "checkpoint" not in cfg_dict["model"]["init_cfg"]:
@@ -87,9 +84,58 @@ class ConfigHelper:
             if not data_preprocessor:
                 del cfg_dict["model"]["data_preprocessor"]
 
+    @staticmethod
+    def find_and_check_model_by_ast(parent_path: str, scan_dir: str,
+                                    registry_name: str,
+                                    registry_method_name: str,
+                                    class_name: str) -> Optional[str]:
+        start_path = os.path.join(parent_path, scan_dir)
+        for root, _, files in os.walk(start_path):
+            for file in files:
+                if not file.endswith('.py') or file == '__init__.py':
+                    continue
+
+                file_path = os.path.join(root, file)
+
+                # 使用AST解析，不执行代码
+                if ConfigHelper._check_model_class(file_path, registry_name,
+                                                   registry_method_name, class_name):
+                    return os.path.relpath(
+                        os.path.splitext(file_path)[0],
+                        start=parent_path
+                    ).replace(os.path.sep, '.')
+
+        return None
 
     @staticmethod
-    def process_metrics(imports: list[str], cur_dir: str, cfg_dict: dict):
+    def _check_model_class(file_path: str, registry_name: str, registry_method_name: str,
+                          class_name: str) -> bool:
+        """
+        从文件中解析所有被@registry_name.register_module()装饰的类
+        """
+        with open(file_path, 'r') as f:
+            source = f.read()
+
+        tree = ast.parse(source, filename=file_path)
+
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ClassDef):
+                # 检查是否有@registry_name.register_module()装饰器
+                if (node.name == class_name and
+                        PathUtils._has_register_decorator(node, registry_name, registry_method_name)):
+                    for method in node.body:
+                        if isinstance(method, ast.FunctionDef) and method.name == "__init__":
+                            for arg in method.args.args:
+                                if arg.arg == "init_cfg":
+                                    return True
+                            raise SystemExit(f"model class __init__ method must have param: 'init_cfg'")
+                    raise SystemExit(f"model class must have '__init__' method")
+
+        return False
+
+
+    @staticmethod
+    def _process_metrics(imports: list[str], cur_dir: str, cfg_dict: dict):
         if "val_evaluator" not in cfg_dict:
             raise SystemExit(f"list: 'val_evaluator' not exist")
 
@@ -103,16 +149,21 @@ class ConfigHelper:
                 raise SystemExit("'val_evaluator' must config 'type'")
             metric_names.append(metric["type"])
 
-        result = PathUtils.find_modules_for_classes(metric_names, cur_dir,
-                                                    ConfigHelper.METRICS,
-                                                    ConfigHelper.SCAN_DIRS[ConfigHelper.METRICS])
+        result = PathUtils.find_with_decorator_by_ast(cur_dir, ConfigHelper.METRICS_MODULE,
+                                                      ConfigHelper.METRICS_REGISTER_NAME,
+                                                      ConfigHelper.METRICS_REGISTER_METHOD,
+                                                      metric_names)
         metric_modules = result.values()
-        if metric_modules is None or len(metric_modules) != len(metric_names):
+        if metric_modules is None:
             raise SystemExit(f"can't find metrics: {metric_names}")
+        elif len(metric_modules) != len(metric_names):
+            for metric_name in metric_names:
+                if metric_name not in result:
+                    raise SystemExit(f"can't find metric: {metric_name}")
         imports.extend(metric_modules)
 
     @staticmethod
-    def process_cfg_datasets(cur_dir: str, cfg_dict: dict):
+    def _process_cfg_datasets(cur_dir: str, cfg_dict: dict):
         if "dataset" not in cfg_dict:
             raise SystemExit(f"dict: 'dataset' not exist")
         if "type" not in cfg_dict["dataset"]:
@@ -121,21 +172,18 @@ class ConfigHelper:
         if not dataset_name or "{" in dataset_name:
             raise SystemExit("'dataset' must config 'type'")
 
-        result = PathUtils.find_modules_for_classes([dataset_name], cur_dir,
-                                                    ConfigHelper.DATASETS,
-                                                    ConfigHelper.SCAN_DIRS[ConfigHelper.DATASETS])
-        if dataset_name not in result:
+        result = PathUtils.find_with_base_by_ast(cur_dir, ConfigHelper.DATASETS_MODULE,
+                                                 ConfigHelper.DATASETS_BASE_CLASS_NAME,
+                                                 dataset_name)
+        if not result:
             raise SystemExit(f"can't find dataset: {dataset_name}")
-        module_name = result[dataset_name]
-        if not module_name:
-            raise SystemExit(f"can't find dataset: {dataset_name}")
-        cfg_dict["dataset"]["module_name"] = module_name
+        cfg_dict["dataset"]["module_name"] = result
 
     @staticmethod
-    def process_cfg_imports(cur_dir: str, cfg_dict: dict):
+    def _process_cfg_imports(cur_dir: str, cfg_dict: dict):
         imports = []
-        ConfigHelper.process_model(imports, cur_dir, cfg_dict)
-        ConfigHelper.process_metrics(imports, cur_dir, cfg_dict)
+        ConfigHelper._process_model(imports, cur_dir, cfg_dict)
+        ConfigHelper._process_metrics(imports, cur_dir, cfg_dict)
 
         if "custom_imports" not in cfg_dict:
             cfg_dict["custom_imports"] = {"imports": [], "allow_failed_imports": False}
@@ -153,7 +201,7 @@ class ConfigHelper:
             cfg_dict["custom_imports"]["imports"] = imports
 
     @staticmethod
-    def process_cfg_optim(cfg_dict: dict):
+    def _process_cfg_optim(cfg_dict: dict):
         if "optim_wrapper" not in cfg_dict:
             raise SystemExit(f"dict: 'optim_wrapper' not exist")
         if "type" not in cfg_dict["optim_wrapper"]:
@@ -172,7 +220,7 @@ class ConfigHelper:
                 del cfg_dict["optim_wrapper"]["clip_grad"]
 
     @staticmethod
-    def process_cfg_scheduler(cfg_dict: dict):
+    def _process_cfg_scheduler(cfg_dict: dict):
         if "param_scheduler" not in cfg_dict:
             return
         schedulers: list[dict]
@@ -190,7 +238,7 @@ class ConfigHelper:
             del cfg_dict["param_scheduler"]
 
     @staticmethod
-    def process_cfg_default_hooks(cfg_dict: dict):
+    def _process_cfg_default_hooks(cfg_dict: dict):
         if "default_hooks" not in cfg_dict:
             cfg_dict["default_hooks"] = {
                 "checkpoint": {
@@ -206,7 +254,7 @@ class ConfigHelper:
             }
 
     @staticmethod
-    def process_train_cfg(cfg_dict: dict):
+    def _process_train_cfg(cfg_dict: dict):
         if "train_cfg" not in cfg_dict:
             raise SystemExit(f"dict: 'train_cfg' not exist")
         if "by_epoch" not in cfg_dict["train_cfg"]:
@@ -219,12 +267,12 @@ class ConfigHelper:
                 raise SystemExit(f"int: 'max_iters' not exist in 'train_cfg' when 'by_epoch' is False")
 
     @staticmethod
-    def process_val_cfg(cfg_dict: dict):
+    def _process_val_cfg(cfg_dict: dict):
         if "val_cfg" not in cfg_dict:
             cfg_dict["val_cfg"] = {}
 
     @staticmethod
-    def process_others(cfg_dict: dict):
+    def _process_others(cfg_dict: dict):
         if "tracking_uri" not in cfg_dict:
             raise SystemExit(f"'tracking_uri' not exist")
         if "resume" not in cfg_dict:
@@ -232,14 +280,14 @@ class ConfigHelper:
 
     @staticmethod
     def process_cfg(cur_dir: str, cfg_dict: dict):
-        ConfigHelper.process_cfg_datasets(cur_dir, cfg_dict)
-        ConfigHelper.process_cfg_imports(cur_dir, cfg_dict)
-        ConfigHelper.process_cfg_optim(cfg_dict)
-        ConfigHelper.process_cfg_scheduler(cfg_dict)
-        ConfigHelper.process_cfg_default_hooks(cfg_dict)
-        ConfigHelper.process_train_cfg(cfg_dict)
-        ConfigHelper.process_val_cfg(cfg_dict)
-        ConfigHelper.process_others(cfg_dict)
+        ConfigHelper._process_cfg_datasets(cur_dir, cfg_dict)
+        ConfigHelper._process_cfg_imports(cur_dir, cfg_dict)
+        ConfigHelper._process_cfg_optim(cfg_dict)
+        ConfigHelper._process_cfg_scheduler(cfg_dict)
+        ConfigHelper._process_cfg_default_hooks(cfg_dict)
+        ConfigHelper._process_train_cfg(cfg_dict)
+        ConfigHelper._process_val_cfg(cfg_dict)
+        ConfigHelper._process_others(cfg_dict)
 
 if __name__ == '__main__':
     config_file = "configs/config_min.json"

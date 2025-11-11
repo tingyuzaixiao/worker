@@ -23,6 +23,7 @@ class ImageClassifier(nn.Module):
 
 @MODELS.register_module()
 class MyImageClassifier(BaseModel):
+    """我的图像分类"""
     def __init__(self,
                  data_preprocessor: Optional[Union[dict, nn.Module]] = None,
                  init_cfg: Optional[dict] = None):
